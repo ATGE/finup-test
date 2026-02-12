@@ -1,0 +1,214 @@
+{
+  "name": "FinUp - Análisis Diario de Noticias",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:8000/analyze",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "fintech inversión latinoamérica"
+            },
+            {
+              "name": "max_results",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": false
+            }
+          }
+        }
+      },
+      "id": "http-request-api",
+      "name": "Llamar API Analyze",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transformar respuesta de la API a formato tabular para CSV\nconst input = $input.first().json;\nconst articles = input.articles || [];\n\nreturn articles.map(article => ({\n  json: {\n    fecha_consulta: input.timestamp,\n    query: input.query,\n    titulo: article.title,\n    descripcion: article.description,\n    fuente: article.source,\n    url: article.url,\n    fecha_publicacion: article.publishedAt,\n    sentimiento: article.sentiment.label,\n    score_sentimiento: article.sentiment.score,\n    total_resultados: input.total_results\n  }\n}));"
+      },
+      "id": "transform-data",
+      "name": "Transformar Datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 260]
+    },
+    {
+      "parameters": {
+        "operation": "toFile",
+        "options": {
+          "fileName": "analisis_diario.csv",
+          "headerRow": true
+        }
+      },
+      "id": "csv-export",
+      "name": "Convertir a CSV",
+      "type": "n8n-nodes-base.spreadsheetFile",
+      "typeVersion": 2,
+      "position": [880, 260]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/home/node/.n8n/output/analisis_{{ $now.format('yyyy-MM-dd') }}.csv",
+        "options": {}
+      },
+      "id": "save-csv",
+      "name": "Guardar CSV",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [1100, 260]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n@finup.local",
+        "toEmail": "equipo@finup.local",
+        "subject": "=✅ Análisis diario de noticias — {{ $now.format('yyyy-MM-dd') }}",
+        "text": "=El análisis diario se ejecutó correctamente.\n\nQuery: fintech inversión latinoamérica\nArtículos procesados: {{ $json.total_resultados || $input.first().json.total_resultados || 'N/A' }}\nFecha: {{ $now.format('yyyy-MM-dd HH:mm') }}\n\nEl archivo CSV se guardó en el volumen de n8n.\n\nRevisa MailHog en http://localhost:8025 para ver este email.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-email-ok",
+      "name": "Notificar Éxito",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1320, 260],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-mailhog",
+          "name": "MailHog SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n@finup.local",
+        "toEmail": "equipo@finup.local",
+        "subject": "=❌ ERROR en análisis diario — {{ $now.format('yyyy-MM-dd') }}",
+        "text": "=El flujo de análisis diario falló.\n\nError: {{ $json.error?.message || JSON.stringify($input.first().json) }}\nFecha: {{ $now.format('yyyy-MM-dd HH:mm') }}\n\nRevisa los logs del servicio API y n8n para más detalles.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-email-error",
+      "name": "Notificar Error",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 460],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-mailhog",
+          "name": "MailHog SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Llamar API Analyze",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar API Analyze": {
+      "main": [
+        [
+          {
+            "node": "Transformar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notificar Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transformar Datos": {
+      "main": [
+        [
+          {
+            "node": "Convertir a CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convertir a CSV": {
+      "main": [
+        [
+          {
+            "node": "Guardar CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar CSV": {
+      "main": [
+        [
+          {
+            "node": "Notificar Éxito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "finup-error-handler"
+  },
+  "tags": [
+    {
+      "name": "finup",
+      "id": "finup-tag"
+    }
+  ]
+}

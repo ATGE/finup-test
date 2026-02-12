@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+n8n_data/
+postgres_data/
+.venv/
+venv/
+output/*.csv

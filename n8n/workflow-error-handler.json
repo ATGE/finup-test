@@ -1,0 +1,83 @@
+{
+  "name": "FinUp - Error Handler Global",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extraer información relevante del error\nconst errorData = $input.first().json;\n\nreturn [{\n  json: {\n    workflow_name: errorData.workflow?.name || 'Desconocido',\n    workflow_id: errorData.workflow?.id || 'N/A',\n    execution_id: errorData.execution?.id || 'N/A',\n    error_message: errorData.execution?.error?.message || 'Sin mensaje de error',\n    error_node: errorData.execution?.lastNodeExecuted || 'Desconocido',\n    timestamp: new Date().toISOString(),\n    retry_url: errorData.execution?.url || ''\n  }\n}];"
+      },
+      "id": "format-error",
+      "name": "Formatear Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n@finup.local",
+        "toEmail": "equipo@finup.local",
+        "subject": "=🚨 Error en workflow: {{ $json.workflow_name }}",
+        "text": "=Se produjo un error en un workflow de n8n.\n\n📋 Detalles:\n- Workflow: {{ $json.workflow_name }} (ID: {{ $json.workflow_id }})\n- Ejecución: {{ $json.execution_id }}\n- Nodo con error: {{ $json.error_node }}\n- Mensaje: {{ $json.error_message }}\n- Fecha: {{ $json.timestamp }}\n\n🔗 Reintentar: {{ $json.retry_url }}\n\nRevisa n8n en http://localhost:5678 para más detalles.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "alert-email",
+      "name": "Alerta por Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [660, 300],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-mailhog",
+          "name": "MailHog SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Formatear Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Error": {
+      "main": [
+        [
+          {
+            "node": "Alerta por Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "tags": [
+    {
+      "name": "finup",
+      "id": "finup-tag"
+    },
+    {
+      "name": "error-handler",
+      "id": "error-handler-tag"
+    }
+  ]
+}

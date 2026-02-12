@@ -1,0 +1,138 @@
+@startuml diagrama-rag
+!theme cerulean
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontSize 11
+skinparam rectangleBorderColor #555555
+
+title Arquitectura de Asistente Interno RAG
+
+' =============================
+' ACTORES
+' =============================
+actor "Empleado" as user
+
+' =============================
+' FRONTEND
+' =============================
+package "Frontend" as frontend {
+  rectangle "Chat UI\n(React/Next.js)" as chatui
+}
+
+' =============================
+' BACKEND
+' =============================
+package "Backend API (FastAPI)" as backend {
+  rectangle "API Gateway\n+ Auth (SSO/OIDC)" as gateway
+  rectangle "Orquestador RAG\n(LangChain)" as orchestrator
+  rectangle "Query Expansion\n(HyDE / Multi-query)" as query_expansion
+  rectangle "Re-ranking\n(Cross-encoder)" as reranker
+  rectangle "Prompt Builder" as prompt_builder
+}
+
+' =============================
+' ALMACENAMIENTO
+' =============================
+package "Almacenamiento" as storage {
+  database "Vector Store\n(Qdrant)" as vectordb
+  database "Cache de\nrespuestas\n(Redis)" as cache
+}
+
+' =============================
+' MODELOS IA
+' =============================
+package "Modelos IA" as models {
+  rectangle "Embeddings\n(BGE-M3 /\nOpenAI)" as embeddings
+  rectangle "LLM\n(GPT-4o /\nLlama 3)" as llm
+}
+
+' =============================
+' PIPELINE DE INGESTA
+' =============================
+package "Pipeline de Ingesta" as ingestion {
+  rectangle "Conectores" as connectors
+  rectangle "Preprocesamiento\n(Unstructured.io)" as preprocess
+  rectangle "Chunking\n(512 tokens,\noverlap 64)" as chunking
+  rectangle "Generación de\nEmbeddings" as embed_gen
+}
+
+' =============================
+' FUENTES DE DATOS
+' =============================
+package "Fuentes de Datos" as sources {
+  collections "Confluence\n/ Wiki" as confluence
+  collections "Google Drive\n/ SharePoint" as gdrive
+  collections "Repositorios\nde código" as repos
+  collections "Tickets\n(Jira)" as tickets
+  collections "Slack\nHistórico" as slack
+}
+
+' =============================
+' OBSERVABILIDAD
+' =============================
+package "Observabilidad" as observability {
+  rectangle "Tracing RAG\n(LangSmith)" as tracing
+  rectangle "Métricas\n(RAGAS)" as metrics
+  rectangle "Auditoría\n/ Logs" as audit
+}
+
+' =============================
+' FLUJO PRINCIPAL (QUERY)
+' =============================
+user --> chatui : Pregunta en\nlenguaje natural
+chatui --> gateway : HTTP/WSS
+gateway --> orchestrator : Query autenticada
+orchestrator --> query_expansion : Reformular query
+query_expansion --> embeddings : Generar embedding\nde la query
+embeddings --> vectordb : Búsqueda híbrida\n(vector + BM25)
+vectordb --> reranker : Top-20 chunks
+reranker --> prompt_builder : Top-5 chunks\nrelevantes
+prompt_builder --> llm : Prompt +\ncontexto
+llm --> orchestrator : Respuesta\ngenerada
+orchestrator --> cache : Cachear resultado
+orchestrator --> chatui : Respuesta +\ncitas
+chatui --> user : Respuesta con\nfuentes
+
+' =============================
+' FLUJO DE INGESTA
+' =============================
+confluence --> connectors
+gdrive --> connectors
+repos --> connectors
+tickets --> connectors
+slack --> connectors
+connectors --> preprocess
+preprocess --> chunking
+chunking --> embed_gen
+embed_gen --> embeddings : Vectorizar chunks
+embeddings --> vectordb : Almacenar vectores\n+ metadata
+
+' =============================
+' OBSERVABILIDAD
+' =============================
+orchestrator ..> tracing : Traces
+orchestrator ..> audit : Logs de queries
+llm ..> metrics : Evaluación de\ncalidad
+
+' =============================
+' NOTAS
+' =============================
+note right of vectordb
+  Filtrado por metadata:
+  - departamento
+  - tipo de documento
+  - nivel de acceso
+end note
+
+note right of chunking
+  Recursive Character Splitting
+  Preserva fronteras de párrafo
+  Metadata: título, fuente, fecha
+end note
+
+note bottom of llm
+  Prompt: "Responde SOLO
+  con el contexto dado.
+  Cita fuentes."
+end note
+
+@enduml
